@@ -1,0 +1,1403 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BikeMate - 智能骑行助手</title>
+    <!-- 高德地图API -->
+    <script src="https://webapi.amap.com/maps?v=2.0&key=ca544fecfb222fa00fb4219fbbebae1f&plugin=AMap.Scale,AMap.ToolBar,AMap.Marker,AMap.InfoWindow,AMap.Polyline,AMap.Icon,AMap.Geolocation"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root {
+            --primary: #8B5CF6;
+            --danger: #FF3B30;
+            --success: #10B981;
+            --warning: #F59E0B;
+            --bg: #F8FAFC;
+            --card: #FFFFFF;
+            --text: #1E293B;
+            --text-secondary: #64748B;
+            --shadow: 0 2px 4px rgba(0,0,0,0.1);
+            --radius: 12px;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
+
+        .nav { display: flex; justify-content: space-between; align-items: center; background: var(--card); padding: 12px 20px; box-shadow: var(--shadow); position: sticky; z-index: 100; }
+        .nav.top { top: 0; }
+        .nav.bottom { bottom: 0; }
+        .nav h1 { font-size: 20px; font-weight: 600; color: var(--primary); }
+        .nav-icons { display: flex; gap: 16px; }
+        .nav-icons i { font-size: 20px; color: var(--text-secondary); cursor: pointer; }
+        .nav-icons i:hover { color: var(--primary); }
+        .nav-items { display: flex; }
+        .nav-item { flex: 1; text-align: center; padding: 12px 0; color: var(--text-secondary); text-decoration: none; font-size: 12px; display: flex; flex-direction: column; align-items: center; }
+        .nav-item.active { color: var(--primary); }
+        .nav-item i { font-size: 20px; margin-bottom: 4px; }
+
+        .container { max-width: 600px; margin: 0 auto; padding: 20px; flex: 1; }
+        .page { display: none; }
+        .page.active { display: block; }
+
+        .card { background: var(--card); border-radius: var(--radius); padding: 24px; margin-bottom: 20px; box-shadow: var(--shadow); }
+        .card-title { font-size: 18px; font-weight: 600; margin-bottom: 20px; display: flex; align-items: center; }
+        .card-title i { margin-right: 8px; color: var(--primary); }
+
+        .form-group { margin-bottom: 16px; }
+        .form-group label { display: block; margin-bottom: 6px; font-size: 14px; color: var(--text-secondary); }
+        .form-control { width: 100%; padding: 12px; border: 1px solid #E2E8F0; border-radius: var(--radius); font-size: 16px; }
+        .form-control:focus { outline: none; border-color: var(--primary); }
+        .error-message { color: var(--danger); font-size: 14px; margin-top: 4px; display: none; }
+
+        .btn { display: inline-block; padding: 12px 20px; border-radius: var(--radius); font-size: 16px; font-weight: 600; text-align: center; border: none; cursor: pointer; transition: all 0.3s ease; }
+        .btn-primary { background: var(--primary); color: white; width: 100%; }
+        .btn-primary:hover { background: #7C3AED; transform: translateY(-1px); box-shadow: 0 4px 12px rgba(139, 92, 246, 0.3); }
+        .btn-danger { background: var(--danger); color: white; width: 100%; }
+        .btn-danger:hover { background: #D32F2F; transform: translateY(-1px); box-shadow: 0 4px 12px rgba(255, 59, 48, 0.3); }
+        .btn-secondary { background: #F1F5F9; color: var(--text); }
+        .btn-secondary:hover { background: #E2E8F0; }
+
+        .metrics-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 20px 0; }
+        .metric-card { background: var(--card); border-radius: var(--radius); padding: 16px; text-align: center; box-shadow: var(--shadow); transition: all 0.3s ease; }
+        .metric-card:hover { transform: translateY(-2px); box-shadow: 0 4px 8px rgba(0,0,0,0.1); }
+        .metric-icon { font-size: 24px; color: var(--primary); margin-bottom: 8px; }
+        .metric-value { font-size: 20px; font-weight: 600; margin-bottom: 4px; }
+        .metric-label { font-size: 12px; color: var(--text-secondary); }
+
+        .map-container { height: 300px; border-radius: var(--radius); margin-bottom: 16px; position: relative; overflow: hidden; box-shadow: var(--shadow); background: #f0f0f0; }
+        .map-placeholder { position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #f0f0f0; z-index: 10; }
+        .map-placeholder.hidden { display: none; }
+        .map-loading-spinner { width: 40px; height: 40px; border: 4px solid rgba(139, 92, 246, 0.2); border-top: 4px solid var(--primary); border-radius: 50%; animation: spin 1s linear infinite; margin-bottom: 12px; }
+        .map-loading-text { color: var(--text-secondary); font-size: 14px; }
+        .live-tag { position: absolute; top: 10px; right: 10px; background: var(--success); color: white; padding: 4px 8px; border-radius: 12px; font-size: 12px; font-weight: 500; z-index: 1000; }
+
+        .user-header { display: flex; align-items: center; margin-bottom: 20px; }
+        .avatar { width: 60px; height: 60px; border-radius: 50%; background: var(--primary); display: flex; align-items: center; justify-content: center; color: white; font-size: 24px; margin-right: 16px; cursor: pointer; }
+        .user-info { flex: 1; }
+        .user-name { font-size: 20px; font-weight: 600; margin-bottom: 4px; }
+
+        .setting-item { display: flex; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid #F1F5F9; align-items: center; }
+        .setting-item:last-child { border-bottom: none; }
+        .editable-field { cursor: pointer; padding: 4px 8px; border-radius: 4px; background: #F8FAFC; }
+        .editable-field:hover { background: #F1F5F9; }
+
+        .switch { position: relative; display: inline-block; width: 44px; height: 24px; }
+        .switch input { opacity: 0; width: 0; height: 0; }
+        .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #CBD5E1; border-radius: 24px; }
+        .slider:before { position: absolute; content: ""; height: 20px; width: 20px; left: 2px; bottom: 2px; background-color: white; border-radius: 50%; }
+        input:checked + .slider { background-color: var(--primary); }
+        input:checked + .slider:before { transform: translateX(20px); }
+
+        .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 20px 0; }
+        .stat-card { background: linear-gradient(135deg, var(--primary), #6366F1); border-radius: var(--radius); padding: 20px; text-align: center; color: white; box-shadow: var(--shadow); }
+        .stat-value { font-size: 24px; font-weight: 700; margin-bottom: 4px; }
+        .stat-label { font-size: 14px; opacity: 0.9; }
+
+        .chart-container { height: 200px; margin: 20px 0; position: relative; }
+
+        .modal { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); z-index: 1000; align-items: center; justify-content: center; }
+        .modal.active { display: flex; }
+        .modal-content { background: white; border-radius: var(--radius); padding: 24px; width: 300px; max-width: 90%; box-shadow: 0 10px 25px rgba(0,0,0,0.2); }
+        .modal-title { font-size: 18px; font-weight: 600; margin-bottom: 16px; }
+        .modal-actions { display: flex; gap: 12px; margin-top: 20px; }
+
+        .notification { position: fixed; bottom: 80px; left: 50%; transform: translateX(-50%); background: var(--success); color: white; padding: 12px 20px; border-radius: var(--radius); box-shadow: var(--shadow); z-index: 2000; display: none; }
+
+        .facility-tabs { display: flex; gap: 8px; margin-bottom: 16px; overflow-x: auto; }
+        .facility-tab { padding: 8px 16px; border-radius: var(--radius); background: #F1F5F9; color: var(--text-secondary); cursor: pointer; white-space: nowrap; font-size: 14px; }
+        .facility-tab.active { background: var(--primary); color: white; }
+        .facility-list { max-height: 300px; overflow-y: auto; }
+        .facility-item { display: flex; align-items: center; padding: 12px; border-bottom: 1px solid #F1F5F9; cursor: pointer; }
+        .facility-item:hover { background: #F8FAFC; }
+        .facility-item:last-child { border-bottom: none; }
+        .facility-icon { width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin-right: 12px; font-size: 18px; }
+        .facility-info { flex: 1; }
+        .facility-name { font-weight: 500; margin-bottom: 2px; }
+        .facility-distance { font-size: 14px; color: var(--text-secondary); }
+        .facility-type { font-size: 12px; color: var(--text-secondary); }
+
+        .record-hero { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border-radius: var(--radius); padding: 30px 20px; margin-bottom: 24px; color: white; text-align: center; }
+        .record-hero h2 { font-size: 24px; font-weight: 700; margin-bottom: 8px; }
+        .record-hero p { font-size: 16px; opacity: 0.9; margin-bottom: 20px; }
+        .live-indicator { display: inline-flex; align-items: center; gap: 8px; background: rgba(255,255,255,0.2); padding: 6px 12px; border-radius: 20px; font-size: 14px; font-weight: 600; }
+        .live-dot { width: 8px; height: 8px; background: var(--success); border-radius: 50%; animation: pulse 2s infinite; }
+
+        .metrics-section { margin-bottom: 32px; }
+        .metrics-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+        .metrics-title { font-size: 18px; font-weight: 600; color: var(--text); }
+        .metrics-time { font-size: 14px; color: var(--text-secondary); }
+        .action-section { margin: 32px 0; text-align: center; }
+        .action-section .btn { max-width: 300px; margin: 0 auto; }
+
+        .chart-section { margin: 32px 0; }
+        .chart-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+        .chart-title { font-size: 18px; font-weight: 600; color: var(--text); }
+        .chart-period { display: flex; gap: 8px; }
+        .period-btn { padding: 6px 12px; border: 1px solid #E2E8F0; background: white; border-radius: 6px; font-size: 12px; color: var(--text-secondary); cursor: pointer; }
+        .period-btn.active { background: var(--primary); color: white; border-color: var(--primary); }
+
+        .recent-section { margin-top: 32px; }
+        .recent-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+        .recent-title { font-size: 18px; font-weight: 600; color: var(--text); }
+        .view-all-btn { font-size: 14px; color: var(--primary); text-decoration: none; font-weight: 500; }
+        .activity-item { display: flex; align-items: center; padding: 16px; border-bottom: 1px solid #F1F5F9; }
+        .activity-item:hover { background: #F8FAFC; }
+        .activity-item:last-child { border-bottom: none; }
+        .activity-icon { width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin-right: 16px; font-size: 16px; }
+        .activity-icon.ride { background: rgba(139, 92, 246, 0.1); color: var(--primary); }
+        .activity-icon.commute { background: rgba(16, 185, 129, 0.1); color: var(--success); }
+        .activity-info { flex: 1; }
+        .activity-name { font-weight: 500; margin-bottom: 4px; }
+        .activity-details { font-size: 14px; color: var(--text-secondary); }
+        .activity-time { font-size: 14px; color: var(--text-secondary); }
+
+        .bike-showcase { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border-radius: var(--radius); padding: 0; margin-bottom: 24px; position: relative; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,0.2); }
+        .bike-hero { position: relative; padding: 40px 20px; text-align: center; min-height: 280px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+        .bike-info-overlay { position: absolute; top: 20px; left: 20px; text-align: left; color: white; z-index: 2; }
+        .bike-name { font-size: 24px; font-weight: 700; margin-bottom: 8px; text-shadow: 0 2px 4px rgba(0,0,0,0.3); }
+        .bike-model { font-size: 16px; opacity: 0.9; margin-bottom: 12px; text-shadow: 0 1px 2px rgba(0,0,0,0.3); }
+        .battery-status-compact { display: inline-flex; align-items: center; gap: 8px; background: rgba(255,255,255,0.2); padding: 6px 12px; border-radius: 20px; font-size: 14px; font-weight: 600; }
+        .bike-render { font-size: 120px; color: white; opacity: 0.9; text-shadow: 0 4px 8px rgba(0,0,0,0.3); animation: float 6s ease-in-out infinite; filter: drop-shadow(0 8px 16px rgba(0,0,0,0.2)); transition: transform 0.3s ease; }
+        .bike-render:hover { transform: scale(1.05); }
+
+        .bike-details { background: var(--card); border-radius: var(--radius); padding: 24px; margin-bottom: 20px; box-shadow: var(--shadow); }
+        .details-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; margin-bottom: 20px; }
+        .detail-item { background: #F8FAFC; border-radius: 10px; padding: 16px; text-align: center; transition: all 0.3s ease; }
+        .detail-item:hover { background: linear-gradient(135deg, #F8FAFC, #E2E8F0); transform: translateY(-2px); box-shadow: 0 4px 8px rgba(0,0,0,0.1); }
+        .detail-label { font-size: 12px; color: var(--text-secondary); margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.5px; }
+        .detail-value { font-size: 18px; font-weight: 700; color: var(--text); }
+
+        .maintenance-alert { background: linear-gradient(135deg, #FF6B6B, #FF8E53); color: white; border-radius: var(--radius); padding: 20px; margin-bottom: 20px; position: relative; overflow: hidden; box-shadow: 0 4px 12px rgba(255, 107, 107, 0.3); }
+        .maintenance-header { display: flex; align-items: center; margin-bottom: 12px; position: relative; z-index: 1; }
+        .maintenance-icon { width: 40px; height: 40px; background: rgba(255,255,255,0.2); border-radius: 50%; display: flex; align-items: center; justify-content: center; margin-right: 12px; font-size: 18px; animation: pulse 2s infinite; }
+        .maintenance-title { font-size: 18px; font-weight: 700; }
+        .maintenance-content { position: relative; z-index: 1; }
+        .maintenance-stats { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; }
+        .maintenance-distance { font-size: 24px; font-weight: 700; }
+        .maintenance-time { font-size: 14px; opacity: 0.9; }
+
+        .action-buttons { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+        .action-btn { padding: 14px; border-radius: var(--radius); border: none; font-size: 14px; font-weight: 600; cursor: pointer; transition: all 0.3s ease; display: flex; align-items: center; justify-content: center; gap: 8px; }
+        .action-btn.primary { background: var(--primary); color: white; }
+        .action-btn.secondary { background: #F1F5F9; color: var(--text); }
+        .action-btn:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,0.15); }
+
+        .bike-features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 20px; }
+        .feature-badge { background: linear-gradient(135deg, #10B981, #059669); color: white; padding: 8px 12px; border-radius: 20px; font-size: 12px; font-weight: 600; text-align: center; display: flex; align-items: center; justify-content: center; gap: 4px; }
+        .feature-badge i { font-size: 10px; }
+
+        .dev-notice { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); background: white; border-radius: var(--radius); padding: 30px; box-shadow: 0 10px 30px rgba(0,0,0,0.2); z-index: 3000; text-align: center; max-width: 300px; width: 90%; }
+        .dev-notice-icon { font-size: 48px; color: var(--warning); margin-bottom: 16px; }
+        .dev-notice-title { font-size: 20px; font-weight: 600; margin-bottom: 8px; color: var(--text); }
+        .dev-notice-text { font-size: 14px; color: var(--text-secondary); margin-bottom: 20px; line-height: 1.5; }
+        .dev-notice-btn { background: var(--primary); color: white; border: none; border-radius: var(--radius); padding: 10px 20px; font-size: 14px; font-weight: 600; cursor: pointer; }
+        .dev-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); z-index: 2999; }
+
+        .debug-info { background: #f8f9fa; border: 1px solid #dee2e6; border-radius: 8px; padding: 16px; margin: 16px 0; font-family: monospace; font-size: 12px; }
+        .debug-info h4 { margin: 0 0 8px 0; font-family: inherit; }
+        .debug-info p { margin: 4px 0; color: #6c757d; }
+
+        .location-permission { text-align: center; padding: 20px; }
+        .location-permission-icon { font-size: 48px; color: var(--primary); margin-bottom: 16px; }
+        .location-permission-title { font-size: 18px; font-weight: 600; margin-bottom: 8px; }
+        .location-permission-text { font-size: 14px; color: var(--text-secondary); margin-bottom: 20px; }
+
+        @keyframes spin { to { transform: rotate(360deg); } }
+        @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.7; } }
+
+        @media (max-width: 768px) {
+            .container { padding: 12px; margin-bottom: 70px; }
+            .metrics-grid { grid-template-columns: repeat(2, 1fr); }
+            .detail-grid { grid-template-columns: 1fr; }
+            .bike-features { grid-template-columns: repeat(2, 1fr); }
+            .action-buttons { grid-template-columns: 1fr; }
+            .map-container { height: 250px; }
+            .bike-render { font-size: 80px; }
+            .nav.bottom { padding: 8px 0; }
+            .nav-item span { display: none; }
+            .nav-item i { font-size: 20px; }
+        }
+
+        @media (max-width: 480px) {
+            .card { padding: 16px; }
+            .metrics-grid { grid-template-columns: 1fr; }
+            .bike-features { grid-template-columns: 1fr; }
+            .stats-grid { grid-template-columns: 1fr; }
+            .nav.top h1 { font-size: 18px; }
+            .record-hero { padding: 20px 16px; }
+            .record-hero h2 { font-size: 20px; }
+            .map-container { height: 200px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="nav top">
+        <h1>BikeMate</h1>
+        <div class="nav-icons">
+            <i class="fas fa-bell" onclick="showDevNotice('通知功能')"></i>
+            <i class="fas fa-user" onclick="navigateTo('user-page')"></i>
+        </div>
+    </div>
+
+    <div class="container">
+        <!-- 登录页面 -->
+        <div id="login-page" class="page active">
+            <div class="card">
+                <h2 class="card-title">欢迎回来</h2>
+                <p style="margin-bottom: 20px; color: var(--text-secondary);">登录您的账户</p>
+                <div class="form-group">
+                    <label for="account">邮箱</label>
+                    <input type="email" id="account" class="form-control" placeholder="输入您的邮箱" value="demo@example.com">
+                    <div class="error-message" id="account-error">请输入有效的邮箱</div>
+                </div>
+                <div class="form-group">
+                    <label for="password">密码</label>
+                    <input type="password" id="password" class="form-control" placeholder="输入您的密码" value="password123">
+                    <div class="error-message" id="password-error">密码至少6个字符</div>
+                </div>
+                <button class="btn btn-primary" onclick="handleLogin()">登录</button>
+            </div>
+        </div>
+
+        <!-- 骑行记录页面 -->
+        <div id="record-page" class="page">
+            <div class="record-hero">
+                <h2>当前骑行</h2>
+                <p>追踪您的骑行旅程</p>
+                <div class="live-indicator">
+                    <div class="live-dot"></div>
+                    <span>实时追踪</span>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2 class="card-title">骑行地图</h2>
+                <div class="map-container" id="record-map">
+                    <div class="map-placeholder" id="record-map-placeholder">
+                        <div class="map-loading-spinner"></div>
+                        <div class="map-loading-text">正在获取您的位置...</div>
+                    </div>
+                    <div class="live-tag">实时追踪</div>
+                </div>
+                <button class="btn btn-secondary" style="margin-top: 10px;" onclick="getCurrentLocation()">
+                    <i class="fas fa-location-arrow"></i> 刷新位置
+                </button>
+            </div>
+            
+            <div class="metrics-section">
+                <div class="metrics-header">
+                    <h3 class="metrics-title">实时数据</h3>
+                    <span class="metrics-time" id="current-time">--:--:--</span>
+                </div>
+                <div class="metrics-grid">
+                    <div class="metric-card">
+                        <div class="metric-icon"><i class="fas fa-clock"></i></div>
+                        <div class="metric-value" id="time-value">1:23:45</div>
+                        <div class="metric-label">时间</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-icon"><i class="fas fa-tachometer-alt"></i></div>
+                        <div class="metric-value" id="speed-value">25.4 km/h</div>
+                        <div class="metric-label">速度</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-icon"><i class="fas fa-road"></i></div>
+                        <div class="metric-value" id="distance-value">15.7 km</div>
+                        <div class="metric-label">距离</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-icon"><i class="fas fa-fire"></i></div>
+                        <div class="metric-value" id="calories-value">340</div>
+                        <div class="metric-label">卡路里</div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="action-section">
+                <button class="btn btn-primary" id="tracking-btn" onclick="toggleTracking()">
+                    <i class="fas fa-play" id="tracking-icon"></i>
+                    <span id="tracking-text">开始骑行</span>
+                </button>
+            </div>
+            
+            <div class="chart-section">
+                <div class="card">
+                    <div class="chart-header">
+                        <h3 class="chart-title">骑行统计</h3>
+                        <div class="chart-period">
+                            <button class="period-btn active" onclick="changeChartPeriod('week', this)">周</button>
+                            <button class="period-btn" onclick="changeChartPeriod('month', this)">月</button>
+                            <button class="period-btn" onclick="changeChartPeriod('year', this)">年</button>
+                        </div>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="ride-chart"></canvas>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="recent-section">
+                <div class="card">
+                    <div class="recent-header">
+                        <h3 class="recent-title">最近活动</h3>
+                        <a href="#" class="view-all-btn" onclick="showDevNotice('历史记录功能')">查看全部</a>
+                    </div>
+                    <div class="activity-item">
+                        <div class="activity-icon ride">
+                            <i class="fas fa-bicycle"></i>
+                        </div>
+                        <div class="activity-info">
+                            <div class="activity-name">晨间骑行</div>
+                            <div class="activity-details">12.5km · 45分钟 · 280卡路里</div>
+                        </div>
+                        <div class="activity-time">昨天</div>
+                    </div>
+                    <div class="activity-item">
+                        <div class="activity-icon commute">
+                            <i class="fas fa-route"></i>
+                        </div>
+                        <div class="activity-info">
+                            <div class="activity-name">城市通勤</div>
+                            <div class="activity-details">8.2km · 30分钟 · 185卡路里</div>
+                        </div>
+                        <div class="activity-time">2天前</div>
+                    </div>
+                    <div class="activity-item">
+                        <div class="activity-icon ride">
+                            <i class="fas fa-mountain"></i>
+                        </div>
+                        <div class="activity-info">
+                            <div class="activity-name">周末冒险</div>
+                            <div class="activity-details">25.8km · 1小时15分钟 · 520卡路里</div>
+                        </div>
+                        <div class="activity-time">3天前</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 位置页面 -->
+        <div id="location-page" class="page">
+            <div class="card">
+                <h2 class="card-title"><i class="fas fa-map-marker-alt"></i> 当前位置</h2>
+                <div class="map-container" id="location-map">
+                    <div class="map-placeholder" id="location-map-placeholder">
+                        <div class="map-loading-spinner"></div>
+                        <div class="map-loading-text">正在获取您的位置...</div>
+                    </div>
+                </div>
+                <div id="location-info">
+                    <div style="color: var(--text-secondary);" id="location-address">正在获取位置信息...</div>
+                    <div style="color: var(--text-secondary); margin-top: 4px;" id="location-coords">经纬度: --, --</div>
+                    <div style="color: var(--text-secondary); margin-top: 4px;" id="last-updated">最后更新: --</div>
+                </div>
+                <button class="btn btn-secondary" style="margin-top: 10px;" onclick="getCurrentLocation()">
+                    <i class="fas fa-location-arrow"></i> 刷新位置
+                </button>
+            </div>
+
+            <div class="card">
+                <h2 class="card-title"><i class="fas fa-tools"></i> 附近设施</h2>
+                <div class="facility-tabs">
+                    <div class="facility-tab active" onclick="filterFacilities('all')">全部</div>
+                    <div class="facility-tab" onclick="filterFacilities('repair')">维修店</div>
+                    <div class="facility-tab" onclick="filterFacilities('charging')">充电站</div>
+                    <div class="facility-tab" onclick="filterFacilities('parking')">停车场</div>
+                    <div class="facility-tab" onclick="filterFacilities('rest')">休息区</div>
+                </div>
+                <div class="facility-list" id="facility-list"></div>
+            </div>
+        </div>
+
+        <!-- 车辆信息页面 -->
+        <div id="bike-page" class="page">
+            <div class="bike-showcase">
+                <div class="bike-hero">
+                    <div class="bike-info-overlay">
+                        <div class="bike-name">Alex的电动车</div>
+                        <div class="bike-model">性能混合型</div>
+                        <div class="battery-status-compact">
+                            <i class="fas fa-battery-full"></i>
+                            <span id="bike-battery-percent">85%</span>
+                        </div>
+                    </div>
+                    <div class="bike-render">
+                        <i class="fas fa-bicycle"></i>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bike-details">
+                <h2 class="card-title">车辆信息</h2>
+                <div class="details-grid">
+                    <div class="detail-item">
+                        <div class="detail-label">里程表</div>
+                        <div class="detail-value">2,345 公里</div>
+                    </div>
+                    <div class="detail-item">
+                        <div class="detail-label">上次保养</div>
+                        <div class="detail-value">2025-10-15</div>
+                    </div>
+                    <div class="detail-item">
+                        <div class="detail-label">电压</div>
+                        <div class="detail-value">48V</div>
+                    </div>
+                    <div class="detail-item">
+                        <div class="detail-label">健康度</div>
+                        <div class="detail-value">92%</div>
+                    </div>
+                </div>
+
+                <div class="bike-features">
+                    <div class="feature-badge">
+                        <i class="fas fa-bolt"></i>
+                        电动
+                    </div>
+                    <div class="feature-badge">
+                        <i class="fas fa-shield-alt"></i>
+                        智能锁
+                    </div>
+                    <div class="feature-badge">
+                        <i class="fas fa-satellite-dish"></i>
+                        GPS追踪
+                    </div>
+                </div>
+            </div>
+
+            <div class="maintenance-alert">
+                <div class="maintenance-header">
+                    <div class="maintenance-icon">
+                        <i class="fas fa-wrench"></i>
+                    </div>
+                    <div class="maintenance-title">保养提醒</div>
+                </div>
+                <div class="maintenance-content">
+                    <p style="margin-bottom: 12px;">您的车辆即将需要保养</p>
+                    <div class="maintenance-stats">
+                        <div>
+                            <div style="font-size: 14px; opacity: 0.9;">下次保养距离</div>
+                            <div class="maintenance-distance">155 公里</div>
+                        </div>
+                        <div class="maintenance-time">约2周</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="action-buttons">
+                <button class="action-btn primary" onclick="showDevNotice('预约保养功能')">
+                    <i class="fas fa-calendar-check"></i>
+                    预约保养
+                </button>
+                <button class="action-btn secondary" onclick="showDevNotice('保养历史功能')">
+                    <i class="fas fa-history"></i>
+                    保养历史
+                </button>
+                <button class="action-btn secondary" onclick="showDevNotice('车辆设置功能')">
+                    <i class="fas fa-cog"></i>
+                    设置
+                </button>
+                <button class="action-btn secondary" onclick="showDevNotice('分享车辆功能')">
+                    <i class="fas fa-share-alt"></i>
+                    分享车辆
+                </button>
+            </div>
+        </div>
+
+        <!-- 用户中心页面 -->
+        <div id="user-page" class="page">
+            <div class="card">
+                <h2 class="card-title">个人资料</h2>
+                <div class="user-header">
+                    <div class="avatar" onclick="showAvatarModal()">
+                        <i class="fas fa-user"></i>
+                    </div>
+                    <div class="user-info">
+                        <div class="user-name" id="display-name">Alex Johnson</div>
+                        <div style="color: var(--text-secondary);">alex.johnson@example.com</div>
+                    </div>
+                </div>
+                
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <div class="stat-value">156</div>
+                        <div class="stat-label">总骑行次数</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-value">2,456 公里</div>
+                        <div class="stat-label">总距离</div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="card">
+                <h2 class="card-title">关于您</h2>
+                <div class="setting-item">
+                    <span>年龄</span>
+                    <span class="editable-field" onclick="editField('age', this)">24</span>
+                </div>
+                <div class="setting-item">
+                    <span>性别</span>
+                    <span class="editable-field" onclick="editField('gender', this)">男</span>
+                </div>
+                <div class="setting-item">
+                    <span>身高</span>
+                    <span class="editable-field" onclick="editField('height', this)">175cm</span>
+                </div>
+                <div class="setting-item">
+                    <span>体重</span>
+                    <span class="editable-field" onclick="editField('weight', this)">68kg</span>
+                </div>
+            </div>
+            
+            <div class="card">
+                <h2 class="card-title">隐私控制</h2>
+                <div class="setting-item">
+                    <div>
+                        <div style="font-size: 16px; font-weight: 500; margin-bottom: 4px;">数据收集</div>
+                        <div style="font-size: 13px; color: var(--text-secondary);">允许应用收集您的数据</div>
+                    </div>
+                    <label class="switch">
+                        <input type="checkbox" checked>
+                        <span class="slider"></span>
+                    </label>
+                </div>
+                <div class="setting-item">
+                    <div>
+                        <div style="font-size: 16px; font-weight: 500; margin-bottom: 4px;">位置权限</div>
+                        <div style="font-size: 13px; color: var(--text-secondary);">允许应用访问您的位置</div>
+                    </div>
+                    <label class="switch">
+                        <input type="checkbox" id="location-permission" checked>
+                        <span class="slider"></span>
+                    </label>
+                </div>
+            </div>
+            
+            <button class="btn btn-danger" onclick="handleLogout()">退出登录</button>
+        </div>
+    </div>
+
+    <!-- 底部导航 -->
+    <div class="nav bottom">
+        <a href="#" class="nav-item" onclick="navigateTo('record-page')">
+            <i class="fas fa-bicycle"></i>
+            <span>记录</span>
+        </a>
+        <a href="#" class="nav-item" onclick="navigateTo('location-page')">
+            <i class="fas fa-map"></i>
+            <span>位置</span>
+        </a>
+        <a href="#" class="nav-item" onclick="navigateTo('user-page')">
+            <i class="fas fa-user"></i>
+            <span>用户</span>
+        </a>
+        <a href="#" class="nav-item" onclick="navigateTo('bike-page')">
+            <i class="fas fa-motorcycle"></i>
+            <span>车辆</span>
+        </a>
+    </div>
+
+    <!-- 模态框 -->
+    <div id="modal" class="modal">
+        <div class="modal-content">
+            <h2 class="modal-title" id="modal-title">标题</h2>
+            <div id="modal-body"></div>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" onclick="closeModal()">取消</button>
+                <button class="btn btn-primary" id="modal-save">保存</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 通知 -->
+    <div id="notification" class="notification"></div>
+
+    <!-- 开发中提示 -->
+    <div id="dev-overlay" class="dev-overlay" style="display: none;"></div>
+    <div id="dev-notice" class="dev-notice" style="display: none;">
+        <div class="dev-notice-icon">
+            <i class="fas fa-tools"></i>
+        </div>
+        <div class="dev-notice-title">功能开发中</div>
+        <div class="dev-notice-text" id="dev-notice-text">
+            此功能正在开发中，敬请期待！
+        </div>
+        <button class="dev-notice-btn" onclick="closeDevNotice()">知道了</button>
+    </div>
+
+    <script>
+        // 应用状态
+        const state = {
+            isLoggedIn: false,
+            isTracking: false,
+            rideData: { time: 5025, distance: 15.7, speed: 25.4, calories: 340 },
+            timer: null,
+            maps: { record: null, location: null },
+            batteryLevel: 85,
+            userData: { name: "Alex Johnson", age: "24", gender: "男", height: "175cm", weight: "68kg" },
+            charts: { ride: null },
+            currentLocation: null,
+            currentFilter: 'all',
+            facilityMarkers: [],
+            geolocationWatchId: null
+        };
+
+        // 工具函数
+        function formatTime(seconds) {
+            const h = Math.floor(seconds / 3600);
+            const m = Math.floor((seconds % 3600) / 60);
+            const s = seconds % 60;
+            return `${h}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+        }
+
+        function showNotification(message, type = 'success') {
+            const notification = document.getElementById('notification');
+            if (!notification) return;
+            notification.textContent = message;
+            notification.style.background = type === 'success' ? 'var(--success)' : type === 'info' ? 'var(--primary)' : 'var(--danger)';
+            notification.style.display = 'block';
+            setTimeout(() => notification.style.display = 'none', 3000);
+        }
+
+        // 位置相关功能
+        function getCurrentLocation() {
+            if (!navigator.geolocation) {
+                showNotification('您的浏览器不支持地理位置功能', 'error');
+                return;
+            }
+
+            const locationPermission = document.getElementById('location-permission');
+            if (locationPermission && !locationPermission.checked) {
+                showNotification('请在设置中启用位置权限', 'error');
+                return;
+            }
+
+            showNotification('正在获取您的位置...', 'info');
+            
+            navigator.geolocation.getCurrentPosition(
+                // 成功回调
+                (position) => {
+                    const { latitude, longitude, accuracy } = position.coords;
+                    state.currentLocation = { latitude, longitude, accuracy };
+                    
+                    // 更新位置信息显示
+                    updateLocationInfo(position);
+                    
+                    // 更新地图
+                    if (state.maps.record) {
+                        updateMapCenter(state.maps.record, [longitude, latitude]);
+                    }
+                    if (state.maps.location) {
+                        updateMapCenter(state.maps.location, [longitude, latitude]);
+                    }
+                    
+                    showNotification('位置获取成功');
+                    
+                    // 开始监听位置变化（如果正在追踪）
+                    if (state.isTracking) {
+                        startTrackingLocation();
+                    }
+                },
+                // 错误回调
+                (error) => {
+                    console.error('获取位置失败:', error);
+                    let errorMessage = '获取位置失败';
+                    
+                    switch(error.code) {
+                        case error.PERMISSION_DENIED:
+                            errorMessage = '位置权限被拒绝，请在浏览器设置中允许位置访问';
+                            break;
+                        case error.POSITION_UNAVAILABLE:
+                            errorMessage = '无法获取位置信息';
+                            break;
+                        case error.TIMEOUT:
+                            errorMessage = '获取位置超时';
+                            break;
+                    }
+                    
+                    showNotification(errorMessage, 'error');
+                    
+                    // 显示位置权限请求
+                    if (error.code === error.PERMISSION_DENIED) {
+                        showLocationPermissionRequest();
+                    }
+                },
+                // 选项
+                {
+                    enableHighAccuracy: true,
+                    timeout: 10000,
+                    maximumAge: 60000
+                }
+            );
+        }
+
+        function updateLocationInfo(position) {
+            const { latitude, longitude, accuracy } = position.coords;
+            const coordsElement = document.getElementById('location-coords');
+            const addressElement = document.getElementById('location-address');
+            const updatedElement = document.getElementById('last-updated');
+            
+            if (coordsElement) {
+                coordsElement.textContent = `经纬度: ${latitude.toFixed(6)}, ${longitude.toFixed(6)}`;
+            }
+            
+            if (addressElement) {
+                // 使用高德地图逆地理编码获取地址
+                if (typeof AMap !== 'undefined') {
+                    const geocoder = new AMap.Geocoder({
+                        city: "全国"
+                    });
+                    
+                    geocoder.getAddress([longitude, latitude], (status, result) => {
+                        if (status === 'complete' && result.regeocode) {
+                            addressElement.textContent = result.regeocode.formattedAddress;
+                        } else {
+                            addressElement.textContent = '无法获取详细地址';
+                        }
+                    });
+                } else {
+                    addressElement.textContent = '高德地图服务不可用';
+                }
+            }
+            
+            if (updatedElement) {
+                updatedElement.textContent = `最后更新: ${new Date().toLocaleTimeString()}`;
+            }
+        }
+
+        function updateMapCenter(map, center) {
+            if (map && center) {
+                map.setCenter(center);
+                
+                // 清除现有标记
+                if (map.marker) {
+                    map.marker.setMap(null);
+                }
+                
+                // 添加新标记
+                map.marker = new AMap.Marker({
+                    position: center,
+                    icon: new AMap.Icon({
+                        size: new AMap.Size(30, 30),
+                        image: 'https://webapi.amap.com/theme/v1.3/markers/n/mark_b.png',
+                        imageSize: new AMap.Size(30, 30)
+                    }),
+                    title: '当前位置',
+                    animation: 'AMAP_ANIMATION_DROP'
+                });
+                
+                map.marker.setMap(map);
+            }
+        }
+
+        function startTrackingLocation() {
+            if (state.geolocationWatchId) {
+                // 已经在追踪位置
+                return;
+            }
+            
+            if (!navigator.geolocation) {
+                showNotification('您的浏览器不支持地理位置功能', 'error');
+                return;
+            }
+            
+            state.geolocationWatchId = navigator.geolocation.watchPosition(
+                (position) => {
+                    const { latitude, longitude } = position.coords;
+                    state.currentLocation = { latitude, longitude };
+                    
+                    // 更新地图中心点
+                    if (state.maps.record) {
+                        updateMapCenter(state.maps.record, [longitude, latitude]);
+                        
+                        // 添加轨迹点
+                        if (!state.trackingPath) {
+                            state.trackingPath = [];
+                        }
+                        
+                        state.trackingPath.push([longitude, latitude]);
+                        
+                        // 更新轨迹线
+                        if (state.trackingPolyline) {
+                            state.trackingPolyline.setPath(state.trackingPath);
+                        } else {
+                            state.trackingPolyline = new AMap.Polyline({
+                                path: state.trackingPath,
+                                strokeColor: "#8B5CF6",
+                                strokeWeight: 6,
+                                strokeOpacity: 0.8,
+                                strokeStyle: "solid",
+                                lineJoin: 'round'
+                            });
+                            state.trackingPolyline.setMap(state.maps.record);
+                        }
+                    }
+                },
+                (error) => {
+                    console.error('位置追踪失败:', error);
+                },
+                {
+                    enableHighAccuracy: true,
+                    timeout: 5000,
+                    maximumAge: 2000
+                }
+            );
+        }
+
+        function stopTrackingLocation() {
+            if (state.geolocationWatchId) {
+                navigator.geolocation.clearWatch(state.geolocationWatchId);
+                state.geolocationWatchId = null;
+            }
+        }
+
+        function showLocationPermissionRequest() {
+            const modal = document.getElementById('modal');
+            const modalTitle = document.getElementById('modal-title');
+            const modalBody = document.getElementById('modal-body');
+            
+            modalTitle.textContent = '位置权限请求';
+            modalBody.innerHTML = `
+                <div class="location-permission">
+                    <div class="location-permission-icon">
+                        <i class="fas fa-map-marker-alt"></i>
+                    </div>
+                    <div class="location-permission-title">需要位置权限</div>
+                    <div class="location-permission-text">
+                        为了提供准确的骑行追踪和位置服务，BikeMate需要访问您的位置信息。
+                        请在浏览器设置中允许位置访问，然后刷新页面。
+                    </div>
+                </div>
+            `;
+            
+            document.getElementById('modal-save').textContent = '知道了';
+            document.getElementById('modal-save').onclick = closeModal;
+            
+            modal.classList.add('active');
+        }
+
+        // 导航
+        function navigateTo(pageId) {
+            if (!state.isLoggedIn && pageId !== 'login-page') {
+                showNotification('请先登录', 'error');
+                return;
+            }
+            
+            // 清除定时器
+            if (state.timer) {
+                clearInterval(state.timer);
+                state.timer = null;
+                if (state.isTracking) {
+                    state.isTracking = false;
+                    const btn = document.getElementById('tracking-btn');
+                    const icon = document.getElementById('tracking-icon');
+                    const text = document.getElementById('tracking-text');
+                    if (btn && icon && text) {
+                        btn.className = 'btn btn-primary';
+                        icon.className = 'fas fa-play';
+                        text.textContent = '开始骑行';
+                    }
+                    stopTrackingLocation();
+                }
+            }
+            
+            // 更新页面
+            document.querySelectorAll('.page').forEach(page => page.classList.remove('active'));
+            document.getElementById(pageId).classList.add('active');
+            
+            // 更新导航栏
+            document.querySelectorAll('.nav-item').forEach(item => item.classList.remove('active'));
+            document.querySelector(`[onclick="navigateTo('${pageId}')"]`).classList.add('active');
+            
+            // 初始化页面功能
+            if (pageId === 'record-page') {
+                if (!state.maps.record) {
+                    setTimeout(() => initRecordMap(), 100);
+                }
+                if (!state.charts.ride) initChart();
+                updateCurrentTime();
+            }
+            if (pageId === 'location-page') {
+                if (!state.maps.location) {
+                    setTimeout(() => initLocationMap(), 100);
+                }
+            }
+        }
+
+        function updateCurrentTime() {
+            const currentTimeElement = document.getElementById('current-time');
+            if (currentTimeElement) {
+                currentTimeElement.textContent = new Date().toLocaleTimeString();
+            }
+        }
+
+        // 认证
+        function handleLogin() {
+            const account = document.getElementById('account')?.value.trim();
+            const password = document.getElementById('password')?.value;
+            const accountError = document.getElementById('account-error');
+            const passwordError = document.getElementById('password-error');
+            
+            if (accountError) accountError.style.display = 'none';
+            if (passwordError) passwordError.style.display = 'none';
+            
+            let isValid = true;
+            if (!account || !account.includes('@')) {
+                if (accountError) accountError.style.display = 'block';
+                isValid = false;
+            }
+            if (!password || password.length < 6) {
+                if (passwordError) passwordError.style.display = 'block';
+                isValid = false;
+            }
+            
+            if (isValid) {
+                state.isLoggedIn = true;
+                showNotification('登录成功');
+                navigateTo('record-page');
+                
+                // 尝试获取当前位置
+                setTimeout(() => {
+                    getCurrentLocation();
+                }, 1000);
+            }
+        }
+
+        function handleLogout() {
+            state.isLoggedIn = false;
+            if (state.maps.record) {
+                state.maps.record.destroy();
+                state.maps.record = null;
+            }
+            if (state.maps.location) {
+                state.maps.location.destroy();
+                state.maps.location = null;
+            }
+            stopTrackingLocation();
+            showNotification('已退出登录');
+            navigateTo('login-page');
+        }
+
+        // 骑行追踪
+        function toggleTracking() {
+            const btn = document.getElementById('tracking-btn');
+            const icon = document.getElementById('tracking-icon');
+            const text = document.getElementById('tracking-text');
+            
+            if (!btn || !icon || !text) return;
+            
+            if (!state.isTracking) {
+                // 开始追踪
+                if (!state.currentLocation) {
+                    showNotification('请先获取您的位置', 'error');
+                    getCurrentLocation();
+                    return;
+                }
+                
+                state.isTracking = true;
+                state.rideData = { time: 0, distance: 0, speed: 0, calories: 0 };
+                btn.className = 'btn btn-danger';
+                icon.className = 'fas fa-stop';
+                text.textContent = '停止追踪';
+                showNotification('追踪已开始');
+                
+                // 开始位置追踪
+                startTrackingLocation();
+                
+                // 开始计时器
+                state.timer = setInterval(() => {
+                    state.rideData.time++;
+                    state.rideData.distance = (state.rideData.time / 60 * 0.3).toFixed(1);
+                    state.rideData.speed = (15 + Math.random() * 10).toFixed(1);
+                    state.rideData.calories = Math.round(state.rideData.distance * 22);
+                    updateRideMetrics();
+                }, 1000);
+            } else {
+                // 停止追踪
+                state.isTracking = false;
+                btn.className = 'btn btn-primary';
+                icon.className = 'fas fa-play';
+                text.textContent = '开始骑行';
+                showNotification('追踪已停止');
+                
+                // 停止位置追踪
+                stopTrackingLocation();
+                
+                // 清除计时器
+                if (state.timer) {
+                    clearInterval(state.timer);
+                    state.timer = null;
+                }
+            }
+        }
+
+        function updateRideMetrics() {
+            document.getElementById('time-value').textContent = formatTime(state.rideData.time);
+            document.getElementById('speed-value').textContent = `${state.rideData.speed} km/h`;
+            document.getElementById('distance-value').textContent = `${state.rideData.distance} km`;
+            document.getElementById('calories-value').textContent = state.rideData.calories;
+        }
+
+        // 地图初始化
+        function initRecordMap() {
+            if (state.maps.record || !document.getElementById('record-map-placeholder')) return;
+            
+            const placeholder = document.getElementById('record-map-placeholder');
+            
+            // 检查高德地图API是否加载
+            if (typeof AMap === 'undefined') {
+                console.error('高德地图API未加载');
+                if (placeholder) {
+                    placeholder.innerHTML = `
+                        <div style="text-align: center; padding: 40px;">
+                            <i class="fas fa-exclamation-triangle" style="font-size: 48px; margin-bottom: 16px; color: var(--warning);"></i>
+                            <div style="color: var(--text-secondary); margin-bottom: 12px;">地图加载失败</div>
+                            <div style="color: var(--text-secondary); font-size: 12px;">可能原因：API密钥无效、网络连接问题或域名限制</div>
+                        </div>
+                    `;
+                }
+                return;
+            }
+            
+            try {
+                // 使用当前位置或默认位置初始化地图
+                const center = state.currentLocation ? 
+                    [state.currentLocation.longitude, state.currentLocation.latitude] : 
+                    [116.397428, 39.90923]; // 北京默认位置
+                
+                state.maps.record = new AMap.Map('record-map', {
+                    zoom: 15,
+                    center: center,
+                    mapStyle: 'amap://styles/normal',
+                    features: ['bg', 'road', 'building', 'point'],
+                    viewMode: '2D'
+                });
+                
+                // 添加地图控件
+                state.maps.record.addControl(new AMap.Scale());
+                state.maps.record.addControl(new AMap.ToolBar({ position: 'RB' }));
+                
+                // 如果有当前位置，添加标记
+                if (state.currentLocation) {
+                    updateMapCenter(state.maps.record, center);
+                }
+                
+                // 隐藏加载提示
+                if (placeholder) {
+                    placeholder.classList.add('hidden');
+                }
+                
+            } catch (error) {
+                console.error('高德地图初始化失败:', error);
+                if (placeholder) {
+                    placeholder.innerHTML = `
+                        <div style="text-align: center; padding: 40px;">
+                            <i class="fas fa-exclamation-triangle" style="font-size: 48px; margin-bottom: 16px; color: var(--warning);"></i>
+                            <div style="color: var(--text-secondary); margin-bottom: 12px;">地图初始化失败</div>
+                        </div>
+                    `;
+                }
+            }
+        }
+
+        function initLocationMap() {
+            if (state.maps.location || !document.getElementById('location-map-placeholder')) return;
+            
+            const placeholder = document.getElementById('location-map-placeholder');
+            
+            // 检查高德地图API是否加载
+            if (typeof AMap === 'undefined') {
+                console.error('高德地图API未加载');
+                if (placeholder) {
+                    placeholder.innerHTML = `
+                        <div style="text-align: center; padding: 40px;">
+                            <i class="fas fa-exclamation-triangle" style="font-size: 48px; margin-bottom: 16px; color: var(--warning);"></i>
+                            <div style="color: var(--text-secondary);">地图加载失败，请检查网络连接</div>
+                        </div>
+                    `;
+                }
+                return;
+            }
+            
+            try {
+                // 使用当前位置或默认位置初始化地图
+                const center = state.currentLocation ? 
+                    [state.currentLocation.longitude, state.currentLocation.latitude] : 
+                    [116.397428, 39.90923]; // 北京默认位置
+                
+                state.maps.location = new AMap.Map('location-map', {
+                    zoom: 15,
+                    center: center,
+                    mapStyle: 'amap://styles/normal',
+                    features: ['bg', 'road', 'building', 'point'],
+                    viewMode: '2D'
+                });
+                
+                // 添加地图控件
+                state.maps.location.addControl(new AMap.Scale());
+                state.maps.location.addControl(new AMap.ToolBar({ position: 'RB' }));
+                
+                // 添加高德地图定位控件
+                state.maps.location.addControl(new AMap.Geolocation({
+                    enableHighAccuracy: true,
+                    timeout: 10000,
+                    buttonPosition: 'RB',
+                    buttonOffset: new AMap.Pixel(10, 20),
+                    showCircle: true,
+                    panToLocation: true,
+                    zoomToAccuracy: true
+                }));
+                
+                // 如果有当前位置，添加标记
+                if (state.currentLocation) {
+                    updateMapCenter(state.maps.location, center);
+                }
+                
+                // 隐藏加载提示
+                if (placeholder) {
+                    placeholder.classList.add('hidden');
+                }
+                
+            } catch (error) {
+                console.error('高德地图初始化失败:', error);
+                if (placeholder) {
+                    placeholder.innerHTML = `
+                        <div style="text-align: center; padding: 40px;">
+                            <i class="fas fa-exclamation-triangle" style="font-size: 48px; margin-bottom: 16px; color: var(--warning);"></i>
+                            <div style="color: var(--text-secondary);">地图初始化失败</div>
+                        </div>
+                    `;
+                }
+            }
+        }
+
+        // UI功能
+        function editField(fieldName, element) {
+            const currentValue = element.textContent;
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.className = 'form-control';
+            input.value = currentValue;
+            input.style.marginTop = '8px';
+            
+            const saveBtn = document.createElement('button');
+            saveBtn.className = 'btn btn-primary';
+            saveBtn.textContent = '保存';
+            saveBtn.style.marginTop = '8px';
+            saveBtn.onclick = () => {
+                state.userData[fieldName] = input.value;
+                element.textContent = input.value;
+                element.style.display = 'inline';
+                input.remove();
+                saveBtn.remove();
+                showNotification(`${fieldName}已更新`);
+            };
+            
+            element.style.display = 'none';
+            element.parentNode.appendChild(input);
+            element.parentNode.appendChild(saveBtn);
+            input.focus();
+            input.select();
+        }
+
+        function showAvatarModal() {
+            const modal = document.getElementById('modal');
+            const modalTitle = document.getElementById('modal-title');
+            const modalBody = document.getElementById('modal-body');
+            
+            modalTitle.textContent = '选择头像';
+            modalBody.innerHTML = `
+                <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 20px 0;">
+                    ${['user', 'user-tie', 'user-astronaut', 'user-ninja'].map(icon => `
+                        <div style="width: 50px; height: 50px; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; border: 2px solid transparent;" onclick="selectAvatar('${icon}', this)">
+                            <i class="fas fa-${icon}" style="font-size: 24px;"></i>
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+            
+            modal.classList.add('active');
+        }
+
+        function selectAvatar(icon, element) {
+            document.querySelectorAll('#modal-body > div > div').forEach(el => {
+                el.style.borderColor = 'transparent';
+            });
+            element.style.borderColor = 'var(--primary)';
+            
+            document.getElementById('modal-save').onclick = () => {
+                document.querySelector('.avatar').innerHTML = `<i class="fas fa-${icon}"></i>`;
+                closeModal();
+                showNotification('头像已更新');
+            };
+        }
+
+        function closeModal() {
+            document.getElementById('modal').classList.remove('active');
+        }
+
+        // 开发中提示
+        function showDevNotice(featureName) {
+            const overlay = document.getElementById('dev-overlay');
+            const notice = document.getElementById('dev-notice');
+            const noticeText = document.getElementById('dev-notice-text');
+            
+            if (noticeText) {
+                noticeText.textContent = `${featureName}正在开发中，敬请期待！`;
+            }
+            
+            if (overlay) overlay.style.display = 'block';
+            if (notice) notice.style.display = 'block';
+        }
+
+        function closeDevNotice() {
+            document.getElementById('dev-overlay').style.display = 'none';
+            document.getElementById('dev-notice').style.display = 'none';
+        }
+
+        // 图表
+        function initChart() {
+            if (state.charts.ride || !document.getElementById('ride-chart')) return;
+            
+            if (typeof Chart === 'undefined') {
+                console.warn('Chart.js is not available');
+                const chartContainer = document.getElementById('chart-container');
+                if (chartContainer) {
+                    chartContainer.innerHTML = `
+                        <div style="text-align: center; padding: 40px; color: var(--text-secondary);">
+                            <i class="fas fa-chart-bar" style="font-size: 48px; margin-bottom: 16px; opacity: 0.5;"></i>
+                            <div>图表服务暂时不可用</div>
+                        </div>
+                    `;
+                }
+                return;
+            }
+            
+            try {
+                const ctx = document.getElementById('ride-chart').getContext('2d');
+                state.charts.ride = new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels: ['周一', '周二', '周三', '周四', '周五', '周六', '周日'],
+                        datasets: [{
+                            label: '距离 (公里)',
+                            data: [12, 19, 8, 15, 22, 18, 25],
+                            backgroundColor: '#87CEEB',
+                            borderRadius: 6
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: {
+                                callbacks: {
+                                    label: function(context) {
+                                        return context.dataset.label + ': ' + context.parsed.y + ' 公里';
+                                    }
+                                }
+                            }
+                        },
+                        scales: {
+                            y: {
+                                beginAtZero: true,
+                                ticks: {
+                                    callback: function(value) {
+                                        return value + ' 公里';
+                                    }
+                                }
+                            },
+                            x: {
+                                grid: { display: false }
+                            }
+                        }
+                    }
+                });
+            } catch (error) {
+                console.error('Chart initialization failed:', error);
+            }
+        }
+
+        function changeChartPeriod(period, button) {
+            document.querySelectorAll('.period-btn').forEach(btn => {
+                btn.classList.remove('active');
+            });
+            button.classList.add('active');
+            
+            if (state.charts.ride) {
+                let newData, newLabels;
+                
+                switch(period) {
+                    case 'week':
+                        newLabels = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+                        newData = [12, 19, 8, 15, 22, 18, 25];
+                        break;
+                    case 'month':
+                        newLabels = ['第1周', '第2周', '第3周', '4周'];
+                        newData = [85, 92, 78, 95];
+                        break;
+                    case 'year':
+                        newLabels = ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月'];
+                        newData = [120, 135, 155, 180, 195, 210, 225, 240, 220, 200, 185, 170];
+                        break;
+                }
+                
+                state.charts.ride.data.labels = newLabels;
+                state.charts.ride.data.datasets[0].data = newData;
+                state.charts.ride.update();
+            }
+        }
+
+        // 更新电池和位置时间
+        function updateBattery() {
+            const batteryElement = document.getElementById('bike-battery-percent');
+            if (batteryElement) {
+                batteryElement.textContent = `${state.batteryLevel}%`;
+            }
+        }
+
+        // 初始化
+        document.addEventListener('DOMContentLoaded', () => {
+            console.log('页面加载完成，开始初始化...');
+            
+            // 初始化页面
+            navigateTo('login-page');
+            updateRideMetrics();
+            updateBattery();
+            
+            // 定时更新
+            setInterval(updateBattery, 5000);
+            setInterval(updateCurrentTime, 1000);
+            
+            // 绑定回车键登录
+            const passwordInput = document.getElementById('password');
+            if (passwordInput) {
+                passwordInput.addEventListener('keypress', (e) => {
+                    if (e.key === 'Enter') handleLogin();
+                });
+            }
+            
+            // 监听位置权限开关
+            const locationPermission = document.getElementById('location-permission');
+            if (locationPermission) {
+                locationPermission.addEventListener('change', function() {
+                    if (this.checked) {
+                        showNotification('位置权限已启用');
+                        // 如果已登录，尝试获取位置
+                        if (state.isLoggedIn) {
+                            getCurrentLocation();
+                        }
+                    } else {
+                        showNotification('位置权限已禁用', 'warning');
+                        stopTrackingLocation();
+                    }
+                });
+            }
+        });
+    </script>
+</body>
+</html>
